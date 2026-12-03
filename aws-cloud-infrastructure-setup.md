@@ -12,17 +12,17 @@ A step-by-step guide for creating a VPC-based AWS network for a FastAPI applicat
 
 Create this network layout:
 
-| Resource | Name | IPv4 CIDR / setting |
-|---|---|---|
-| VPC | `fastapi-vpc` | `10.0.0.0/16` |
-| Public subnet | `fastapi-public-subnet-a` | `10.0.1.0/24` |
-| Private subnet | `fastapi-private-subnet-a` | `10.0.2.0/24` |
-| Internet Gateway | `fastapi-igw` | Attach to `fastapi-vpc` |
-| Public route table | `fastapi-public-rt` | `0.0.0.0/0` → Internet Gateway |
-| Private route table | `fastapi-private-rt` | Local route only initially |
-| Network ACL | `fastapi-public-nacl` | Associate with public subnet |
-| Network ACL | `fastapi-private-nacl` | Associate with private subnet |
-| Security group | `fastapi-ec2-sg` | Attach to the application EC2 instance |
+| Resource            | Name                       | IPv4 CIDR / setting                    |
+| ------------------- | -------------------------- | -------------------------------------- |
+| VPC                 | `fastapi-vpc`              | `10.0.0.0/16`                          |
+| Public subnet       | `fastapi-public-subnet-a`  | `10.0.1.0/24`                          |
+| Private subnet      | `fastapi-private-subnet-a` | `10.0.2.0/24`                          |
+| Internet Gateway    | `fastapi-igw`              | Attach to `fastapi-vpc`                |
+| Public route table  | `fastapi-public-rt`        | `0.0.0.0/0` → Internet Gateway         |
+| Private route table | `fastapi-private-rt`       | Local route only initially             |
+| Network ACL         | `fastapi-public-nacl`      | Associate with public subnet           |
+| Network ACL         | `fastapi-private-nacl`     | Associate with private subnet          |
+| Security group      | `fastapi-ec2-sg`           | Attach to the application EC2 instance |
 
 ### Understanding CIDR blocks
 
@@ -116,10 +116,10 @@ The two `/24` subnet ranges do not overlap and both fit inside `10.0.0.0/16`.
 
 The route table should contain:
 
-| Destination | Target |
-|---|---|
-| `10.0.0.0/16` | `local` |
-| `0.0.0.0/0` | `fastapi-igw` |
+| Destination   | Target        |
+| ------------- | ------------- |
+| `10.0.0.0/16` | `local`       |
+| `0.0.0.0/0`   | `fastapi-igw` |
 
 **Why:** The `local` route allows communication within the VPC. The default route sends traffic for destinations outside the VPC through the Internet Gateway. Associating this table with the public subnet makes that subnet public.
 
@@ -140,8 +140,8 @@ For this initial setup, do **not** add `0.0.0.0/0` to the Internet Gateway.
 
 The private route table should contain:
 
-| Destination | Target |
-|---|---|
+| Destination   | Target  |
+| ------------- | ------- |
 | `10.0.0.0/16` | `local` |
 
 **Why:** This keeps the private subnet from having a direct internet route. If private instances later need outbound internet access, add a NAT Gateway in a public subnet and route `0.0.0.0/0` to that NAT Gateway.
@@ -165,6 +165,50 @@ Each subnet is associated with one NACL at a time. A new subnet is automatically
 
 For a simple learning setup, the default NACL's allow-all rules are often easier to start with. If you create a restrictive custom NACL, you must explicitly allow the required inbound and outbound traffic, including return/ephemeral ports.
 
+## Network ACL (NACL) Rules
+
+A Network ACL controls inbound and outbound traffic at the subnet level. Unlike Security Groups, NACLs are stateless, meaning inbound and outbound traffic must be explicitly allowed.
+
+### Inbound Rules
+
+| Rule # | Type            | Protocol | Port Range | Source              | Allow/Deny |
+| -----: | --------------- | -------- | ---------- | ------------------- | ---------- |
+|    100 | HTTP            | TCP      | 80         | `0.0.0.0/0`         | Allow      |
+|    110 | HTTPS           | TCP      | 443        | `0.0.0.0/0`         | Allow      |
+|    120 | SSH             | TCP      | 22         | `YOUR_PUBLIC_IP/32` | Allow      |
+|    130 | Ephemeral Ports | TCP      | 1024-65535 | `0.0.0.0/0`         | Allow      |
+|    `*` | All Traffic     | All      | All        | `0.0.0.0/0`         | Deny       |
+
+### Outbound Rules
+
+| Rule # | Type            | Protocol | Port Range | Destination | Allow/Deny |
+| -----: | --------------- | -------- | ---------- | ----------- | ---------- |
+|    100 | HTTP            | TCP      | 80         | `0.0.0.0/0` | Allow      |
+|    110 | HTTPS           | TCP      | 443        | `0.0.0.0/0` | Allow      |
+|    120 | Ephemeral Ports | TCP      | 1024-65535 | `0.0.0.0/0` | Allow      |
+|    `*` | All Traffic     | All      | All        | `0.0.0.0/0` | Deny       |
+
+### Rule Explanations
+
+| Rule                         | Purpose                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| HTTP (80)                    | Allows incoming HTTP web traffic.                                               |
+| HTTPS (443)                  | Allows secure HTTPS web traffic.                                                |
+| SSH (22)                     | Allows remote server administration. Restrict access to your public IP address. |
+| Ephemeral Ports (1024-65535) | Allows return traffic through temporary client-side ports.                      |
+| `*` Deny                     | Automatically denies traffic that does not match any preceding rule.            |
+
+### Important Notes
+
+1. NACL rules are evaluated in ascending order by rule number. The first matching rule is applied.
+2. NACLs are stateless, so inbound and outbound rules must be configured independently.
+3. Replace `YOUR_PUBLIC_IP/32` with your actual public IPv4 address followed by `/32`.
+4. The `*` rule is the default catch-all deny rule and cannot be deleted or modified.
+5. These rules are an illustrative configuration for a public web server. Adapt them to your actual network requirements.
+6. Security Groups should also be configured to restrict access to your EC2 instances.
+
+**Recommendation:** For an initial learning environment, the default NACL (allow all inbound and outbound traffic) is sufficient. Use custom NACL rules when you have specific subnet-level traffic restrictions to enforce.
+
 ### 8.2 Private NACL
 
 1. Create another Network ACL named `fastapi-private-nacl` in `fastapi-vpc`.
@@ -187,9 +231,9 @@ A security group is a resource-level virtual firewall. It is **stateful**, so re
    - **VPC:** `fastapi-vpc`
 4. Add inbound rules for the initial SSH administration:
 
-| Type | Protocol | Port | Source | Purpose |
-|---|---|---:|---|---|
-| SSH | TCP | 22 | My IP (`/32`) | Administrative access |
+| Type | Protocol | Port | Source        | Purpose               |
+| ---- | -------- | ---: | ------------- | --------------------- |
+| SSH  | TCP      |   22 | My IP (`/32`) | Administrative access |
 
 5. Leave outbound traffic at the default allow-all setting for this learning setup.
 6. Create the security group.
@@ -197,10 +241,10 @@ A security group is a resource-level virtual firewall. It is **stateful**, so re
 
 When you configure a public web server later, add:
 
-| Type | Protocol | Port | Source | Purpose |
-|---|---|---:|---|---|
-| HTTP | TCP | 80 | `0.0.0.0/0` | Public web traffic |
-| HTTPS | TCP | 443 | `0.0.0.0/0` | Encrypted public web traffic |
+| Type  | Protocol | Port | Source      | Purpose                      |
+| ----- | -------- | ---: | ----------- | ---------------------------- |
+| HTTP  | TCP      |   80 | `0.0.0.0/0` | Public web traffic           |
+| HTTPS | TCP      |  443 | `0.0.0.0/0` | Encrypted public web traffic |
 
 Do not expose the FastAPI development port (commonly `8000`) directly to the public internet. Use a reverse proxy such as Nginx on ports 80/443.
 
@@ -247,4 +291,3 @@ For this learning environment:
 - **NACLs:** Additional subnet-level traffic filtering.
 
 For production, consider using multiple Availability Zones, private database subnets, backups, monitoring, and a NAT Gateway or other controlled egress solution if private resources need outbound internet access. A NAT Gateway has an ongoing cost, so account for it before creating one.
-
