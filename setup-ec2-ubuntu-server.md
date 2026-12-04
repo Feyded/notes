@@ -41,3 +41,20 @@ ssh -i ~/.ssh/fastapi-server-key.pem ubuntu@YOUR_PUBLIC_IP
 24. migrate the table. docker compose exec api uv run alembic upgrade head
 25. apply seeder. docker compose exec uv run python -m app.seeders
 26. Pull changes. git pull and docker compose up -d --build api
+
+alternative of deployment using _github registry container_
+
+1. create a job that will generate a docker image when push on production/main/master
+2. create folder .github/workflows/docker-publish.yaml
+3. opeting your repository package
+4. go to pacakge settings
+5. check visibility
+   Public: EC2 can pull the image without authentication.
+   Private: EC2 must authenticate with GitHub.
+   if yes create a personall access token
+6. update docker-compose.yaml change build: . to image: ghcr.io/feyded/template-fastapi:latest
+7. pull latest build image from github package. docker compose pull api
+8. create a temporary container using the new image and execute the command. docker compose run --rm api uv run alembic upgrade head
+9. recreate the existing api container. docker compose up -d --no-build --force-recreate api
+10. docker compose ps
+11. docker compose logs --tail=100 api
