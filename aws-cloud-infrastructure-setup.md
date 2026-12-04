@@ -231,9 +231,11 @@ A security group is a resource-level virtual firewall. It is **stateful**, so re
    - **VPC:** `fastapi-vpc`
 4. Add inbound rules for the initial SSH administration:
 
-| Type | Protocol | Port | Source        | Purpose               |
-| ---- | -------- | ---: | ------------- | --------------------- |
-| SSH  | TCP      |   22 | My IP (`/32`) | Administrative access |
+| Type  | Protocol | Port | Source  |
+| ----- | -------- | ---: | ------- |
+| SSH   | TCP      |   22 | 0.0.0.0 |
+| HTTP  | TCP      |   80 | 0.0.0.0 |
+| HTTPS | TCP      |  443 | 0.0.0.0 |
 
 5. Leave outbound traffic at the default allow-all setting for this learning setup.
 6. Create the security group.
